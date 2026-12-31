@@ -538,3 +538,13 @@ test('city search results survive a guide rebuild (#1699 follow-up)', async ({ p
   await expect(page.locator('#guideCityResults')).toBeVisible();
   await expect(page.locator('#guideCityResults')).toContainText('Lisbon');
 });
+
+test('guide buttons keep focus after a rebuild (#1699 follow-up)', async ({ page }) => {
+  await open(page);
+  await page.focus('#guideWay-wifi');
+  await page.evaluate(() => renderGuide(true));
+  await expect(page.locator('#guideWay-wifi')).toBeFocused();
+  await page.focus('#guideLook-standard');
+  await page.evaluate(() => renderGuide(true));
+  await expect(page.locator('#guideLook-standard')).toBeFocused();
+});
