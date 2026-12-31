@@ -71,11 +71,11 @@ class JarvisOverlay(
         private const val REQ_MIC = 4091
         private const val FALLBACK_COOLDOWN_MS = 15 * 60 * 1000L
         private val WAKE_REGEX = Regex(
-            "\\b(jarvis|yarvis|harvis|jarbis|yarbis|charvis|sarvis|j\\.a\\.r\\.v\\.i\\.s)\\b",
+            "\\b(jarvis|yarvis|harvis|jarbis|yarbis|charvis|sarvis|yaris|darvis|javis|garvis|j\\.a\\.r\\.v\\.i\\.s)\\b",
             RegexOption.IGNORE_CASE
         )
         private val AFTER_WAKE_REGEX = Regex(
-            "^.*?\\b(?:jarvis|yarvis|harvis|jarbis|yarbis|charvis|sarvis|j\\.a\\.r\\.v\\.i\\.s)\\b[,:\\s]*",
+            "^.*?\\b(?:jarvis|yarvis|harvis|jarbis|yarbis|charvis|sarvis|yaris|darvis|javis|garvis|j\\.a\\.r\\.v\\.i\\.s)\\b[,:\\s]*",
             RegexOption.IGNORE_CASE
         )
     }
@@ -97,6 +97,7 @@ class JarvisOverlay(
     private var ttsReady = false
 
     private var wakeListening = false
+    private var wakeStartedAtMs = 0L
     private var wakeDetected = false
     private var lastCapturedAfterWake = ""
     private var awaitingSingleFallback = false
@@ -160,11 +161,18 @@ class JarvisOverlay(
     private val wakeWatchdogRunnable: Runnable = object : Runnable {
         override fun run() {
             if (destroyed) return
-            if (!isMicMuted && !isConnected && !isBusyFallback && !awaitingSingleFallback && !wakeListening) {
-                Log.i(TAG, "Wake watchdog restarting SpeechRecognizer")
-                startWakeRecognizer()
+            if (!isMicMuted && !isConnected && !isBusyFallback && !awaitingSingleFallback) {
+                val ageMs = System.currentTimeMillis() - wakeStartedAtMs
+                if (!wakeListening) {
+                    Log.i(TAG, "Wake watchdog: not listening -> starting SpeechRecognizer")
+                    startWakeRecognizer()
+                } else if (!wakeDetected && ageMs > 22_000L) {
+                    Log.i(TAG, "Wake watchdog: recycling stale SpeechRecognizer after ${ageMs}ms")
+                    stopWakeRecognizer()
+                    startWakeRecognizer()
+                }
             }
-            handler.postDelayed(this, 8000L)
+            handler.postDelayed(this, 6000L)
         }
     }
 
@@ -632,16 +640,18 @@ class JarvisOverlay(
 
                 override fun onError(error: Int) {
                     wakeListening = false
+                    Log.d(TAG, "Wake SR onError=$error wakeDetected=$wakeDetected")
                     if (wakeDetected && !isConnected && !isMicMuted && !isBusyFallback) {
                         val cmd = lastCapturedAfterWake.trim()
                         activateJarvis(cmd)
                         return
                     }
+                    stopWakeRecognizer()
                     val delay = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 150L
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 600L
-                        else -> 1000L
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 180L
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 650L
+                        else -> 900L
                     }
                     scheduleWakeRestart(delay)
                 }
@@ -707,6 +717,7 @@ class JarvisOverlay(
             }
 
             speechRecognizer = sr
+            wakeStartedAtMs = System.currentTimeMillis()
             runCatching {
                 sr.startListening(intent)
                 wakeListening = true
