@@ -13408,13 +13408,9 @@ function renderGuide(force = false) {
   if (!force && key === guideView) return;
   guideView = key;
   const info = guideInfo || {}, connected = !!info.connected, offers = guideOffersLooks();
-<<<<<<< HEAD
-  const typed = $('guideCity')?.value ?? '', typing = document.activeElement?.id === 'guideCity';
-  const prevResults = $('guideCityResults');
-=======
   const typed = $('guideCity')?.value ?? '';
   const focusId = box.contains(document.activeElement) ? document.activeElement.id : '';
->>>>>>> refs/pr/2921
+  const prevResults = $('guideCityResults');
   const step = (n, done, title, ...body) => h('li', { class: 'guide-step' + (done ? ' done' : ''), id: 'guideStep' + n, 'data-done': done ? '1' : '0' },
     h('span', { class: 'guide-n', 'aria-hidden': 'true' }, done ? '\u2713' : String(n)),
     h('div', { class: 'guide-body' }, h('h4', {}, title, done ? h('span', { class: 'sr-only' }, ' (' + t('s.guide.done') + ')') : null), ...body));
