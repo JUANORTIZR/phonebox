@@ -13384,6 +13384,7 @@ function renderGuide(force = false) {
   guideView = key;
   const info = guideInfo || {}, connected = !!info.connected, offers = guideOffersLooks();
   const typed = $('guideCity')?.value ?? '', typing = document.activeElement?.id === 'guideCity';
+  const prevResults = $('guideCityResults');
   const step = (n, done, title, ...body) => h('li', { class: 'guide-step' + (done ? ' done' : ''), id: 'guideStep' + n, 'data-done': done ? '1' : '0' },
     h('span', { class: 'guide-n', 'aria-hidden': 'true' }, done ? '\u2713' : String(n)),
     h('div', { class: 'guide-body' }, h('h4', {}, title, done ? h('span', { class: 'sr-only' }, ' (' + t('s.guide.done') + ')') : null), ...body));
@@ -13438,7 +13439,7 @@ function renderGuide(force = false) {
     miniMap(guideTemplate(l.pages[0]).widgets), h('b', {}, t(GUIDE_LOOK_KEYS[l.id])), h('small', {}, l.pages.map(shownTitle).join(' \u00b7 '))))),
     guideMessage.look ? h('p', { class: 'guide-state ok', role: 'status' }, t('s.guide.lookDone', { look: guideMessage.look })) : null,
   ] : [h('p', { class: 'hint', id: 'guideEdited' }, t('s.guide.lookEdited'))];
-  const results = h('div', { class: 'results', id: 'guideCityResults', hidden: true });
+  const results = prevResults && !prevResults.hidden ? prevResults : h('div', { class: 'results', id: 'guideCityResults', hidden: true });
   const field = h('input', { type: 'text', id: 'guideCity', placeholder: t('s.weather.searchPlaceholder'), value: typed });
   const find = () => searchCity(field, results, () => renderGuide(true));
   field.addEventListener('keydown', (e) => { if (e.key === 'Enter') find(); });
