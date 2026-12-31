@@ -2790,7 +2790,7 @@ let selKey = 0;
 let guideInfo = null;          // the last /api/info answer
 let guidePhonesLoaded = false; // /api/phones was read at least once (an empty list before that says nothing)
 let guideLatched = false;      // the card is open; once open it stays until the reader closes it
-let guideWay = 'usb', guideAsk = false, guideBusy = false, guideMessage = {}, guideSavedPage = null, guideView = '';
+let guideWay = 'usb', guideAsk = false, guideBusy = false, guideMessage = {}, guideSavedPage = null, guideView = '', guidePendingLook = null;
 let guideResumePending = false, guideResumeGeneral = false; // a restart for Wi-Fi pairing was asked from the guide: open the pairing codes once the agent listens on Wi-Fi
 let guideResumeSince = 0;
 
@@ -11835,6 +11835,11 @@ async function doSave() {
   }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { toast(j.error || t('s.couldNotSave'), true); return false; }
+  // commit a picked setup-guide look marker only once its settings PUT succeeds (#1699 follow-up)
+  if (guidePendingLook) {
+    try { localStorage.setItem('pb-guide-look', JSON.stringify(guidePendingLook)); } catch (_) {}
+    guidePendingLook = null;
+  }
   picsBefore.clear(); // only a save keeps the new pictures: Phone mic's Set up reads the settings again too
   try { await load({ keepView: true, submitted, submittedRows }); } // the settings were just read again: the same field stays under the pointer
   catch (_) {
@@ -13237,6 +13242,7 @@ function guideShippedLayout(pages) {
   });
 }
 function guideLookState() {
+  if (guidePendingLook && guidePendingLook.sig === guideLayoutSig(cfg?.pages || [])) return guidePendingLook;
   try {
     const v = JSON.parse(localStorage.getItem('pb-guide-look') || 'null');
     return v && typeof v.look === 'string' && typeof v.sig === 'string' ? v : null;
@@ -13329,7 +13335,7 @@ function guideApplyLook(id) {
   for (const p of rest) if (p.enabled !== false) p.enabled = false;
   cfg.pages.splice(0, cfg.pages.length, ...wanted, ...rest);
   selPage = 0; selWidget = -1;
-  try { localStorage.setItem('pb-guide-look', JSON.stringify({ look: id, sig: guideLayoutSig(cfg.pages) })); } catch (_) {}
+  guidePendingLook = { look: id, sig: guideLayoutSig(cfg.pages) }; // persisted only when save() succeeds (#1699 follow-up)
   guideMessage = { look: t(GUIDE_LOOK_KEYS[id]) };
   renderPages(); changed();
   toast(t('s.guide.lookDone', { look: t(GUIDE_LOOK_KEYS[id]) }));

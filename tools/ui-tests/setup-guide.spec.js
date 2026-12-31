@@ -548,3 +548,25 @@ test('guide buttons keep focus after a rebuild (#1699 follow-up)', async ({ page
   await page.evaluate(() => renderGuide(true));
   await expect(page.locator('#guideLook-standard')).toBeFocused();
 });
+
+test('the saved look marker is kept until the next look saves (#1699 follow-up)', async ({ page }) => {
+  await open(page);
+  await page.locator('#guideLook-desk').click();
+  await expect(page.locator('#guideLook-desk')).toHaveAttribute('aria-pressed', 'true');
+  // before save: nothing written to pb-guide-look yet
+  expect(await page.evaluate(() => localStorage.getItem('pb-guide-look'))).toBeNull();
+  // after save: persisted
+  await page.locator('#save').click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pb-guide-look') || 'null')?.look)).toBe('desk');
+  // pick another look and let save fail: the previously saved marker stays 'desk'
+  await page.evaluate(() => {
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => (String(url).includes('/api/settings') && init?.method === 'PUT')
+      ? Promise.resolve(new Response(JSON.stringify({ error: 'nope' }), { status: 500, headers: { 'Content-Type': 'application/json' } }))
+      : real(url, init);
+  });
+  await page.locator('#guideLook-work').click();
+  await expect(page.locator('#guideLook-work')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#save').click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pb-guide-look') || 'null')?.look)).toBe('desk');
+});
