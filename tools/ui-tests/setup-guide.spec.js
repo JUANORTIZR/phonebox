@@ -491,3 +491,13 @@ test('the guide is translated, and reads right to left in Arabic', async ({ page
   await page.setViewportSize({ width: 420, height: 900 });
   expect(await page.evaluate(() => $('setupGuide').scrollWidth - $('setupGuide').clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test('guide buttons keep focus after a rebuild (#1699 follow-up)', async ({ page }) => {
+  await open(page);
+  await page.focus('#guideWay-wifi');
+  await page.evaluate(() => renderGuide(true));
+  await expect(page.locator('#guideWay-wifi')).toBeFocused();
+  await page.focus('#guideLook-standard');
+  await page.evaluate(() => renderGuide(true));
+  await expect(page.locator('#guideLook-standard')).toBeFocused();
+});
