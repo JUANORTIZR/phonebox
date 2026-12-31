@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
+    <title>J.A.R.V.I.S. Live</title>
+    <script type="module" crossorigin src="./assets/index-BukKvstf.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DbHYo6Z8.css">
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-dot" id="connDot" aria-hidden="true"></span>
+          <span class="brand-name">J.A.R.V.I.S.</span>
+          <span class="brand-tag" id="statusBadge">En reposo</span>
+        </div>
+        <div class="clock-block">
+          <time class="clock" id="clock">--:--</time>
+          <span class="date" id="date">---</span>
+        </div>
+      </header>
+
+      <main class="stage">
+        <section class="orb-section" aria-label="Núcleo interactivo de J.A.R.V.I.S.">
+          <button
+            id="orbButton"
+            class="orb-button"
+            data-state="idle"
+            type="button"
+            aria-label="Activar o detener a J.A.R.V.I.S."
+          >
+            <span class="orb-ring orb-ring-outer" aria-hidden="true"></span>
+            <span class="orb-ring orb-ring-mid" aria-hidden="true"></span>
+            <span class="orb-core" aria-hidden="true"></span>
+            <span class="orb-label" id="orbLabel">Di "Jarvis" o toca</span>
+          </button>
+
+          <div class="controls">
+            <button id="wakeBtn" class="btn btn-toggle" type="button" aria-pressed="false">
+              Escucha "Jarvis": OFF
+            </button>
+            <button id="muteBtn" class="btn" type="button" disabled>Silenciar mic</button>
+            <label class="voice-picker">
+              <span class="sr-only">Voz</span>
+              <select id="voiceSelect" aria-label="Seleccionar voz de J.A.R.V.I.S.">
+                <option value="Charon">Voz: Charon (grave / serena)</option>
+                <option value="Orus">Voz: Orus (firme)</option>
+                <option value="Fenrir">Voz: Fenrir (profunda)</option>
+                <option value="Puck">Voz: Puck (ágil)</option>
+                <option value="Fola">Voz: Fola (estándar)</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="captions" aria-live="polite" aria-label="Conversación en vivo">
+          <p class="caption-line caption-user" id="userCaption"></p>
+          <p class="caption-line caption-jarvis" id="jarvisCaption">
+            Activa la escucha "Jarvis" (0 tokens en espera) o toca el núcleo, señor.
+          </p>
+        </section>
+
+        <div class="panels-grid">
+          <section class="home-panel" aria-label="Dispositivos activos del hogar">
+            <div class="panel-header">
+              <h2>Dispositivos activos</h2>
+              <button id="refreshHomeBtn" class="btn-ghost" type="button">Actualizar</button>
+            </div>
+            <ul id="activeDevicesList" class="device-list">
+              <li class="device-empty">Cargando estado de Home Assistant…</li>
+            </ul>
+          </section>
+
+          <section class="home-panel usage-panel" aria-label="Consumo de tokens en tiempo real">
+            <div class="panel-header">
+              <h2>Consumo en tiempo real</h2>
+              <span class="usage-cost" id="usageCost">~$0.0000</span>
+            </div>
+            <div class="usage-metrics">
+              <div class="metric">
+                <span class="metric-label">Entrada</span>
+                <strong id="tokensIn">0</strong>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Salida</span>
+                <strong id="tokensOut">0</strong>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Total</span>
+                <strong id="tokensTotal">0</strong>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Sesiones</span>
+                <strong id="sessionCount">0</strong>
+              </div>
+            </div>
+            <canvas
+              id="usageChart"
+              class="usage-chart"
+              width="320"
+              height="92"
+              aria-label="Gráfica en tiempo real de tokens consumidos"
+            ></canvas>
+          </section>
+        </div>
+      </main>
+
+      <footer class="composer-bar">
+        <form id="textForm" class="composer">
+          <input
+            id="textInput"
+            type="text"
+            placeholder="O escribe una orden (barge-in inmediato)…"
+            autocomplete="off"
+            disabled
+          />
+          <button id="sendBtn" class="btn btn-primary" type="submit" disabled>Enviar</button>
+        </form>
+      </footer>
+    </div>
+
+    <audio id="remoteAudio" autoplay playsinline></audio>
+  </body>
+</html>

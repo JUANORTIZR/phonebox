@@ -84,6 +84,7 @@ class MainActivity : Activity(), SensorEventListener {
         val panelAccessibility: Int,
     )
     private var fullscreenView: FullscreenView? = null
+    private var jarvisOverlay: JarvisOverlay? = null
     private var orientationMode: String? = null
     private val panelLanguageTag = Regex("auto|[a-z]{2}(-[A-Za-z]{2,4})?")
     // owner (GitHub's user and organization names) / repository
@@ -758,6 +759,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         web = createPanelWebView() ?: run { showWebViewFailure(); return }
         setContentView(web)
+        jarvisOverlay = JarvisOverlay(this, web, link).also { it.attach() }
         updateStandbyMode()
 
         clearStalePanelCache()
@@ -1316,6 +1318,7 @@ class MainActivity : Activity(), SensorEventListener {
      * turned over with the phone (#1319), so the key on the left still goes back.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (jarvisOverlay?.handleKeyEvent(event) == true) return true
         val key = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> VolumeKeys.page(event.keyCode, displayRotation())
             else -> null
@@ -1637,6 +1640,8 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         destroyed = true
+        jarvisOverlay?.destroy()
+        jarvisOverlay = null
         resumed = false
         panelInFront = false
         dismissFullscreenView(restoreFocus = false)

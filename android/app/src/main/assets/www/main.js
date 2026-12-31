@@ -7177,3 +7177,17 @@ if (window.__pbClear) {
   window.__pbClear('the panel did not finish booting');
   window.__pbClear('Panel recovery:');
 }
+
+// Puente para que J.A.R.V.I.S. cambie automáticamente al tablero correspondiente al ejecutar una acción
+window.__jarvisShowPage = (idOrTitle) => {
+  const q = String(idOrTitle || '').trim().toLowerCase();
+  if (!q) return false;
+  const idx = pages.findIndex(
+    (p) => (p.id || '').toLowerCase() === q || (p.title || '').toLowerCase().includes(q),
+  );
+  if (idx >= 0 && idx !== curPage) {
+    goPage(idx, false);
+    return true;
+  }
+  return false;
+};

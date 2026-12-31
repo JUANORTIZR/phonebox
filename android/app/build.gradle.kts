@@ -47,6 +47,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".jarvis"
+            resValue("string", "app_name", "PhoneBox JARVIS")
+        }
         release {
             isMinifyEnabled = true; isShrinkResources = true
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
