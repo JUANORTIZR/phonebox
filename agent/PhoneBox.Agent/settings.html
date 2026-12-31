@@ -4030,9 +4030,9 @@ function wireCanvasDrop(canvas) {
     canvas.dataset.dropAt = key;
     const plan = dropPlan(curPage(), palDrag, cell.x, cell.y);
     if (plan.auto) return;
-    const cols = +canvas.dataset.cols, rect = plan.view || { x: cell.x, y: cell.y, w: 1, h: 1 };
+    const cols = +canvas.dataset.cols, ok = !!plan.spot, rect = plan.view || { x: cell.x, y: cell.y, w: 1, h: 1 };
     for (let y = rect.y; y < rect.y + rect.h; y++)
-      for (let x = rect.x; x < rect.x + rect.w; x++) canvas.children[y * cols + x]?.classList.add(plan.view ? 'drop-ok' : 'drop-no');
+      for (let x = rect.x; x < rect.x + rect.w; x++) canvas.children[y * cols + x]?.classList.add(ok ? 'drop-ok' : 'drop-no');
   };
   canvas.ondragleave = (e) => { if (!canvas.contains(e.relatedTarget)) clear(); };
   canvas.ondrop = (e) => {
