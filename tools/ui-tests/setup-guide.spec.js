@@ -519,3 +519,22 @@ test('a slower earlier city search cannot overwrite a newer one (#1699 follow-up
   await expect(page.locator('#guideCityResults')).toContainText('Berlin');
   await expect(page.locator('#guideCityResults')).not.toContainText('Lisbon');
 });
+
+test('city search results survive a guide rebuild (#1699 follow-up)', async ({ page }) => {
+  await open(page);
+  await page.evaluate(async () => {
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => String(url).includes('geocoding-api.open-meteo.com')
+      ? Promise.resolve(new Response(JSON.stringify({
+        results: [{ name: 'Lisbon', country: 'Portugal', latitude: 38.72, longitude: -9.14, timezone: 'Europe/Lisbon' }],
+      }), { headers: { 'Content-Type': 'application/json' } }))
+      : real(url, init);
+    $('guideCity').value = 'Lisbon';
+    await searchCity($('guideCity'), $('guideCityResults'), () => renderGuide(true));
+  });
+  await expect(page.locator('#guideCityResults')).toBeVisible();
+  await expect(page.locator('#guideCityResults')).toContainText('Lisbon');
+  await page.evaluate(() => renderGuide(true));
+  await expect(page.locator('#guideCityResults')).toBeVisible();
+  await expect(page.locator('#guideCityResults')).toContainText('Lisbon');
+});
