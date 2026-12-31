@@ -1,6 +1,8 @@
 package net.oxog.phonebox.deskpanel
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -46,16 +48,14 @@ import java.net.URL
 import java.util.Locale
 
 /**
- * Integración nativa híbrida de J.A.R.V.I.S. dentro de PhoneBox (v8):
- * - Reposo en 0 tokens con palabra de activación local ("Jarvis") sin precalentar sesiones
- *   (cero desperdicio de cuota diaria de Gemini Live).
- * - Captura inteligente de frase completa: al oír "Jarvis" espera a que termines tu orden
- *   (~0.75s de pausa) y la ejecuta al instante sin repetir.
- * - Modo híbrido automático: usa Gemini Live (voz natural) cuando hay cuota; si llega a 429,
- *   cambia automáticamente a Gemini Flash (/api/fallback/chat) + voz Android TextToSpeech
- *   con las mismas 11 herramientas y continuidad de conversación.
- * - IP del PC sincronizada automáticamente desde AgentLink de PhoneBox.
- * - Silencio REAL de hardware con Vol+ y Vol- juntos (o mantener presionado el botón).
+ * Integración nativa ambiental de J.A.R.V.I.S. dentro de PhoneBox (v11):
+ * - Diseño cristal neutro oscuro + acento verde esmeralda (#10B981 / #34D399), calibrado
+ *   para Redmi Note 13 Pro+ en horizontal (2712x1220 / 904x407dp) y responsive.
+ * - SIN cuadros de diálogo flotantes: al escuchar o ejecutar, atenúa sutilmente la pantalla
+ *   y enciende un halo luminoso verde + barra de luz fluida en el borde inferior con texto
+ *   limpio sobre el brillo.
+ * - Modo híbrido automático (Gemini Live + respaldo Flash + voz Android TTS), IP automática
+ *   desde AgentLink y silencio real de hardware (Vol+ y Vol- juntos o mantener presionado).
  */
 class JarvisOverlay(
     private val activity: Activity,
@@ -86,11 +86,14 @@ class JarvisOverlay(
     private var hiddenWeb: WebView? = null
     private var webReady = false
 
+    // Minimal glass status pill + integrated ambient light bar (NO dialog box!)
     private var miniPill: TextView? = null
-    private var hudCard: LinearLayout? = null
-    private var hudTitle: TextView? = null
-    private var hudDetail: TextView? = null
-    private var hudTokens: TextView? = null
+    private var dimOverlay: View? = null
+    private var bottomGlowView: View? = null
+    private var lightBarContainer: LinearLayout? = null
+    private var whisperText: TextView? = null
+    private var lightRibbon: View? = null
+    private var pulseAnimator: ObjectAnimator? = null
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
@@ -131,8 +134,8 @@ class JarvisOverlay(
         return backendUrl
     }
 
-    private val hideHudRunnable = Runnable {
-        hudCard?.visibility = View.GONE
+    private val hideAmbientRunnable = Runnable {
+        hideAmbientBar()
     }
 
     private val restartWakeRunnable = Runnable {
@@ -181,14 +184,104 @@ class JarvisOverlay(
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 
-        // 1. Mini status pill (top-right)
+        // 1. Subtle screen-dimming veil (non-blocking, fades in only while J.A.R.V.I.S. is active)
+        val dim = View(activity).apply {
+            setBackgroundColor(Color.parseColor("#5C05080B"))
+            alpha = 0f
+            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+        }
+        root.addView(
+            dim,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        dimOverlay = dim
+
+        // 2. Soft luminous bottom edge glow (emerald aurora rising from bottom edge)
+        val glow = View(activity).apply {
+            background = bottomGlowDrawable("#10B981")
+            alpha = 0f
+            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+        }
+        root.addView(
+            glow,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(84),
+                Gravity.BOTTOM
+            )
+        )
+        bottomGlowView = glow
+
+        // 3. Integrated bottom light ribbon + clean whisper caption (NO floating box!)
+        val barContainer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+            alpha = 0f
+            isClickable = false
+            isFocusable = false
+            setPadding(dp(36), 0, dp(36), dp(10))
+        }
+
+        val caption = TextView(activity).apply {
+            text = ""
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setShadowLayer(12f, 0f, 2f, Color.parseColor("#E6000000"))
+            setPadding(dp(12), 0, dp(12), dp(8))
+        }
+
+        val ribbon = View(activity).apply {
+            background = lightRibbonDrawable("#10B981", "#6EE7B7")
+            elevation = dp(8).toFloat()
+        }
+
+        barContainer.addView(
+            caption,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        barContainer.addView(
+            ribbon,
+            LinearLayout.LayoutParams(
+                dp(460),
+                dp(4)
+            )
+        )
+
+        root.addView(
+            barContainer,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            )
+        )
+        lightBarContainer = barContainer
+        whisperText = caption
+        lightRibbon = ribbon
+
+        // 4. Discreet neutral obsidian frosted pill in top-right corner
         val pill = TextView(activity).apply {
-            text = "🎙 JARVIS"
+            text = "● J.A.R.V.I.S."
             textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#E0F2FE"))
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = pillDrawable("#AA041E36", "#8838BDF8", dp(18).toFloat())
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setPadding(dp(11), dp(5), dp(11), dp(5))
+            background = pillDrawable("#990D1016", "#33FFFFFF", dp(18).toFloat())
             elevation = dp(12).toFloat()
             setOnClickListener {
                 when {
@@ -197,7 +290,7 @@ class JarvisOverlay(
                         isConnected = false
                         hiddenWeb?.evaluateJavascript("window.jarvisSleepToStandby?.()", null)
                         updateMiniPill()
-                        hudCard?.visibility = View.GONE
+                        hideAmbientBar()
                         scheduleWakeRestart(450L)
                     }
                     isBusyFallback || awaitingSingleFallback -> {
@@ -206,7 +299,7 @@ class JarvisOverlay(
                         stopWakeRecognizer()
                         runCatching { tts?.stop() }
                         updateMiniPill()
-                        hudCard?.visibility = View.GONE
+                        hideAmbientBar()
                         scheduleWakeRestart(450L)
                     }
                     else -> {
@@ -227,84 +320,110 @@ class JarvisOverlay(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.END
             ).apply {
-                topMargin = dp(12)
-                marginEnd = dp(12)
+                topMargin = dp(10)
+                marginEnd = dp(14)
             }
         )
         miniPill = pill
 
-        // 2. Compact integrated HUD bar at top-center
-        val card = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(9), dp(14), dp(9))
-            background = pillDrawable("#E8050D17", "#DD38BDF8", dp(16).toFloat())
-            elevation = dp(16).toFloat()
-            visibility = View.GONE
-            setOnClickListener { hudCard?.visibility = View.GONE }
-        }
-
-        val topRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val titleView = TextView(activity).apply {
-            text = "🎙 J.A.R.V.I.S."
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#38BDF8"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-
-        val tokensView = TextView(activity).apply {
-            text = ""
-            textSize = 10f
-            setTextColor(Color.parseColor("#7DA1BD"))
-        }
-
-        topRow.addView(titleView)
-        topRow.addView(tokensView)
-
-        val detailView = TextView(activity).apply {
-            text = ""
-            textSize = 12f
-            setTextColor(Color.parseColor("#E2F1FF"))
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(2), 0, 0)
-        }
-
-        card.addView(topRow)
-        card.addView(detailView)
-
-        root.addView(
-            card,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                topMargin = dp(10)
-                marginStart = dp(14)
-                marginEnd = dp(104)
-            }
-        )
-
-        hudCard = card
-        hudTitle = titleView
-        hudDetail = detailView
-        hudTokens = tokensView
-
-        // 3. Android Spanish TextToSpeech for automatic Flash fallback
+        // 5. Android Spanish TextToSpeech + Hidden WebRTC engine
         initTts()
-
-        // 4. Hidden WebRTC engine (does NOT prewarm sessions -> 0 daily quota burned in standby)
         ensureMicPermission()
         initHiddenEngine(root)
         scheduleWakeRestart(600L)
-        handler.postDelayed(wakeWatchdogRunnable, 8000L)
+        handler.postDelayed(wakeWatchdogRunnable, 6000L)
+    }
+
+    private fun bottomGlowDrawable(hex: String): GradientDrawable {
+        val base = Color.parseColor(hex)
+        val c0 = Color.argb(0, Color.red(base), Color.green(base), Color.blue(base))
+        val c1 = Color.argb(65, Color.red(base), Color.green(base), Color.blue(base))
+        val c2 = Color.argb(150, Color.red(base), Color.green(base), Color.blue(base))
+        return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(c0, c1, c2))
+    }
+
+    private fun lightRibbonDrawable(edgeHex: String, coreHex: String): GradientDrawable {
+        val edge = Color.parseColor(edgeHex)
+        val core = Color.parseColor(coreHex)
+        val trans = Color.argb(0, Color.red(edge), Color.green(edge), Color.blue(edge))
+        val mid = Color.argb(230, Color.red(edge), Color.green(edge), Color.blue(edge))
+        return GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(trans, mid, core, mid, trans)
+        ).apply {
+            cornerRadius = 999f
+        }
+    }
+
+    private fun startRibbonPulse() {
+        pulseAnimator?.cancel()
+        val target = lightRibbon ?: return
+        pulseAnimator = ObjectAnimator.ofFloat(target, View.ALPHA, 0.55f, 1.0f).apply {
+            duration = 900L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
+    }
+
+    private fun stopRibbonPulse() {
+        pulseAnimator?.cancel()
+        pulseAnimator = null
+        lightRibbon?.alpha = 1f
+    }
+
+    private fun showAmbientBar(
+        text: String,
+        edgeHex: String = "#10B981",
+        coreHex: String = "#6EE7B7",
+        dimScreen: Boolean = true,
+        pulse: Boolean = true,
+        autoHideMs: Long = 0L
+    ) {
+        activity.runOnUiThread {
+            handler.removeCallbacks(hideAmbientRunnable)
+            bottomGlowView?.background = bottomGlowDrawable(edgeHex)
+            lightRibbon?.background = lightRibbonDrawable(edgeHex, coreHex)
+            whisperText?.text = text
+            whisperText?.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+
+            if (dimScreen) {
+                dimOverlay?.visibility = View.VISIBLE
+                dimOverlay?.animate()?.alpha(1f)?.setDuration(220L)?.start()
+            } else {
+                dimOverlay?.animate()?.alpha(0f)?.setDuration(200L)?.withEndAction {
+                    dimOverlay?.visibility = View.GONE
+                }?.start()
+            }
+
+            bottomGlowView?.visibility = View.VISIBLE
+            bottomGlowView?.animate()?.alpha(1f)?.setDuration(220L)?.start()
+
+            lightBarContainer?.visibility = View.VISIBLE
+            lightBarContainer?.animate()?.alpha(1f)?.setDuration(200L)?.start()
+
+            if (pulse) startRibbonPulse() else stopRibbonPulse()
+
+            if (autoHideMs > 0L) {
+                handler.postDelayed(hideAmbientRunnable, autoHideMs)
+            }
+        }
+    }
+
+    private fun hideAmbientBar() {
+        activity.runOnUiThread {
+            handler.removeCallbacks(hideAmbientRunnable)
+            stopRibbonPulse()
+            dimOverlay?.animate()?.alpha(0f)?.setDuration(240L)?.withEndAction {
+                dimOverlay?.visibility = View.GONE
+            }?.start()
+            bottomGlowView?.animate()?.alpha(0f)?.setDuration(240L)?.withEndAction {
+                bottomGlowView?.visibility = View.GONE
+            }?.start()
+            lightBarContainer?.animate()?.alpha(0f)?.setDuration(200L)?.withEndAction {
+                lightBarContainer?.visibility = View.GONE
+            }?.start()
+        }
     }
 
     private fun initTts() {
@@ -379,10 +498,6 @@ class JarvisOverlay(
         }
     }
 
-    /**
-     * Vol+ and Vol- pressed together toggles REAL hardware mic kill/resume
-     * without conflicting with single-press volume page flipping.
-     */
     fun handleKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false
@@ -421,10 +536,24 @@ class JarvisOverlay(
             runCatching { tts?.stop() }
             hiddenWeb?.evaluateJavascript("window.jarvisHardMute?.()", null)
             updateMiniPill()
-            showBanner("🔇 Micrófono APAGADO", "Vol+ y Vol- juntos (o toca el botón) para reactivar", "#EF4444", 2600L)
+            showAmbientBar(
+                "Micrófono silenciado · Vol+ y Vol- para reactivar",
+                edgeHex = "#E11D48",
+                coreHex = "#FB7185",
+                dimScreen = false,
+                pulse = false,
+                autoHideMs = 2400L
+            )
         } else {
             updateMiniPill()
-            showBanner("🎙 Escucha \"Jarvis\" ACTIVA", "0 tokens en espera · Di \"Jarvis\" + tu orden", "#38BDF8", 2400L)
+            showAmbientBar(
+                "Micrófono activo · Di \"Jarvis\" cuando me necesites",
+                edgeHex = "#10B981",
+                coreHex = "#6EE7B7",
+                dimScreen = false,
+                pulse = false,
+                autoHideMs = 2000L
+            )
             if (ensureMicPermission()) {
                 scheduleWakeRestart(300L)
             }
@@ -462,11 +591,8 @@ class JarvisOverlay(
 
             isConnected = true
             updateMiniPill()
-            if (command.isNotBlank()) {
-                showBanner("⚡ J.A.R.V.I.S.", "\"$command\"", "#38BDF8", 0L)
-            } else {
-                showBanner("🎙 Conectando…", "Listo en un instante, señor", "#38BDF8", 0L)
-            }
+            val caption = if (command.isNotBlank()) "\"$command\"" else "Te escucho, señor…"
+            showAmbientBar(caption, "#10B981", "#6EE7B7", dimScreen = true, pulse = true)
             if (webReady) {
                 val escaped = JSONObject.quote(command)
                 hiddenWeb?.evaluateJavascript("window.jarvisAutoConnect?.($escaped)", null)
@@ -482,7 +608,7 @@ class JarvisOverlay(
             awaitingSingleFallback = true
             isBusyFallback = true
             updateMiniPill()
-            showBanner("🎙 Te escucho (Flash)…", "Di tu orden ahora, señor", "#38BDF8", 0L)
+            showAmbientBar("Escuchando…", "#10B981", "#6EE7B7", dimScreen = true, pulse = true)
 
             val sr = SpeechRecognizer.createSpeechRecognizer(activity)
             sr.setRecognitionListener(object : RecognitionListener {
@@ -497,14 +623,14 @@ class JarvisOverlay(
                     isBusyFallback = false
                     stopWakeRecognizer()
                     updateMiniPill()
-                    hudCard?.visibility = View.GONE
+                    hideAmbientBar()
                     scheduleWakeRestart(350L)
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
                     val best = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (!best.isNullOrBlank()) {
-                        showBanner("🎙 Escuchando (Flash)…", best, "#38BDF8", 0L)
+                        showAmbientBar("Escuchando… \"$best\"", "#10B981", "#6EE7B7", dimScreen = true, pulse = true)
                     }
                 }
 
@@ -517,7 +643,7 @@ class JarvisOverlay(
                     } else {
                         isBusyFallback = false
                         updateMiniPill()
-                        hudCard?.visibility = View.GONE
+                        hideAmbientBar()
                         scheduleWakeRestart(350L)
                     }
                 }
@@ -537,6 +663,7 @@ class JarvisOverlay(
                 awaitingSingleFallback = false
                 isBusyFallback = false
                 updateMiniPill()
+                hideAmbientBar()
                 scheduleWakeRestart(500L)
             }
         }
@@ -546,7 +673,7 @@ class JarvisOverlay(
         isConnected = false
         isBusyFallback = true
         updateMiniPill()
-        showBanner("⚡ J.A.R.V.I.S. (Flash)", "\"$command\"", "#F59E0B", 0L)
+        showAmbientBar("\"$command\"", "#059669", "#A7F3D0", dimScreen = true, pulse = true)
 
         Thread {
             try {
@@ -570,16 +697,12 @@ class JarvisOverlay(
                 if (code in 200..299 && json.optBoolean("ok", false)) {
                     val reply = json.optString("reply", "Listo, señor.")
                     val page = json.optString("page", "")
-                    val tokens = json.optInt("tokens", 0)
                     activity.runOnUiThread {
                         if (page.isNotBlank()) {
                             val escapedPage = JSONObject.quote(page)
                             panelWeb.evaluateJavascript("window.__jarvisShowPage?.($escapedPage)", null)
                         }
-                        if (tokens > 0) {
-                            hudTokens?.text = "$tokens tok"
-                        }
-                        showBanner("J.A.R.V.I.S. (Flash)", reply, "#22C55E", 6500L)
+                        showAmbientBar(reply, "#10B981", "#6EE7B7", dimScreen = false, pulse = false, autoHideMs = 5200L)
                         speakFallback(reply)
                     }
                 } else {
@@ -587,7 +710,7 @@ class JarvisOverlay(
                     activity.runOnUiThread {
                         isBusyFallback = false
                         updateMiniPill()
-                        showBanner("Error J.A.R.V.I.S.", errMsg, "#EF4444", 5000L)
+                        showAmbientBar(errMsg, "#E11D48", "#FB7185", dimScreen = false, pulse = false, autoHideMs = 4200L)
                         scheduleWakeRestart(1000L)
                     }
                 }
@@ -595,7 +718,7 @@ class JarvisOverlay(
                 activity.runOnUiThread {
                     isBusyFallback = false
                     updateMiniPill()
-                    showBanner("Error J.A.R.V.I.S.", ex.message ?: "Sin conexión al PC", "#EF4444", 5000L)
+                    showAmbientBar(ex.message ?: "Sin conexión al PC", "#E11D48", "#FB7185", dimScreen = false, pulse = false, autoHideMs = 4200L)
                     scheduleWakeRestart(1200L)
                 }
             }
@@ -684,11 +807,11 @@ class JarvisOverlay(
                             val after = extractAfterWake(best)
                             if (after.isNotBlank()) {
                                 lastCapturedAfterWake = after
-                                showBanner("🎙 Escuchando…", after, "#38BDF8", 0L)
+                                showAmbientBar("Escuchando… \"$after\"", "#10B981", "#6EE7B7", dimScreen = true, pulse = true)
                                 handler.removeCallbacks(commitWakeRunnable)
                                 handler.postDelayed(commitWakeRunnable, 750L)
                             } else {
-                                showBanner("🎙 Te escucho…", "Di tu orden, señor…", "#38BDF8", 0L)
+                                showAmbientBar("Te escucho, señor…", "#10B981", "#6EE7B7", dimScreen = true, pulse = true)
                                 handler.removeCallbacks(commitWakeRunnable)
                                 handler.postDelayed(commitWakeRunnable, 1100L)
                             }
@@ -697,7 +820,7 @@ class JarvisOverlay(
                         val after = if (WAKE_REGEX.containsMatchIn(best)) extractAfterWake(best) else best.trim()
                         if (after.isNotBlank()) {
                             lastCapturedAfterWake = after
-                            showBanner("🎙 Escuchando…", after, "#38BDF8", 0L)
+                            showAmbientBar("Escuchando… \"$after\"", "#10B981", "#6EE7B7", dimScreen = true, pulse = true)
                             handler.removeCallbacks(commitWakeRunnable)
                             handler.postDelayed(commitWakeRunnable, 750L)
                         }
@@ -752,22 +875,6 @@ class JarvisOverlay(
         }
     }
 
-    private fun showBanner(title: String, detail: String, accentHex: String, autoHideMs: Long = 0L) {
-        activity.runOnUiThread {
-            val density = activity.resources.displayMetrics.density
-            hudCard?.background = pillDrawable("#E8050D17", accentHex, 16f * density)
-            hudTitle?.setTextColor(Color.parseColor(accentHex))
-            hudTitle?.text = title
-            hudDetail?.text = detail
-            hudDetail?.visibility = if (detail.isBlank()) View.GONE else View.VISIBLE
-            hudCard?.visibility = View.VISIBLE
-            handler.removeCallbacks(hideHudRunnable)
-            if (autoHideMs > 0L) {
-                handler.postDelayed(hideHudRunnable, autoHideMs)
-            }
-        }
-    }
-
     private fun pillDrawable(fillHex: String, strokeHex: String, radiusPx: Float): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -784,24 +891,24 @@ class JarvisOverlay(
             miniPill?.apply {
                 when {
                     isMicMuted -> {
-                        text = "🔇 MUTE"
-                        setTextColor(Color.parseColor("#FCA5A5"))
-                        background = pillDrawable("#AA3B0A0A", "#AAEF4444", radius)
+                        text = "● Silenciado"
+                        setTextColor(Color.parseColor("#FDA4AF"))
+                        background = pillDrawable("#992A0912", "#66F43F5E", radius)
                     }
                     isBusyFallback -> {
-                        text = "⚡ FLASH"
-                        setTextColor(Color.parseColor("#FEF08A"))
-                        background = pillDrawable("#CC422006", "#CCF59E0B", radius)
+                        text = "● Ejecutando"
+                        setTextColor(Color.parseColor("#A7F3D0"))
+                        background = pillDrawable("#B306281E", "#9934D399", radius)
                     }
                     isConnected -> {
-                        text = "🎙 EN LÍNEA"
-                        setTextColor(Color.parseColor("#BBF7D0"))
-                        background = pillDrawable("#CC052E16", "#CC22C55E", radius)
+                        text = "● En línea"
+                        setTextColor(Color.parseColor("#6EE7B7"))
+                        background = pillDrawable("#B306281E", "#AA10B981", radius)
                     }
                     else -> {
-                        text = if (isInFallbackCooldown()) "⚡ JARVIS" else "🎙 JARVIS"
-                        setTextColor(Color.parseColor("#E0F2FE"))
-                        background = pillDrawable("#AA041E36", "#8838BDF8", radius)
+                        text = "● J.A.R.V.I.S."
+                        setTextColor(Color.parseColor("#E2E8F0"))
+                        background = pillDrawable("#990D1016", "#33FFFFFF", radius)
                     }
                 }
             }
@@ -868,6 +975,7 @@ class JarvisOverlay(
     fun destroy() {
         destroyed = true
         handler.removeCallbacksAndMessages(null)
+        stopRibbonPulse()
         stopWakeRecognizer()
         runCatching {
             tts?.stop()
@@ -876,7 +984,11 @@ class JarvisOverlay(
         tts = null
         hiddenWeb?.let { runCatching { it.destroy() } }
         hiddenWeb = null
-        hudCard = null
+        dimOverlay = null
+        bottomGlowView = null
+        lightBarContainer = null
+        whisperText = null
+        lightRibbon = null
         miniPill = null
     }
 
@@ -890,15 +1002,10 @@ class JarvisOverlay(
                     val title = obj.optString("title", "")
                     val detail = obj.optString("detail", "")
                     val page = obj.optString("page", "")
-                    val tokens = obj.optInt("tokens", 0)
 
                     if (page.isNotBlank()) {
                         val escapedPage = JSONObject.quote(page)
                         panelWeb.evaluateJavascript("window.__jarvisShowPage?.($escapedPage)", null)
-                    }
-
-                    if (tokens > 0) {
-                        hudTokens?.text = "$tokens tok"
                     }
 
                     when (state) {
@@ -916,7 +1023,7 @@ class JarvisOverlay(
                             isConnected = false
                             if (!isBusyFallback && !awaitingSingleFallback) {
                                 updateMiniPill()
-                                hudCard?.visibility = View.GONE
+                                hideAmbientBar()
                                 if (!isMicMuted) {
                                     scheduleWakeRestart(500L)
                                 }
@@ -925,27 +1032,27 @@ class JarvisOverlay(
                         "connecting" -> {
                             isConnected = true
                             updateMiniPill()
-                            showBanner(title.ifBlank { "⚡ Conectando…" }, detail, "#38BDF8", 0L)
+                            showAmbientBar(detail.ifBlank { "Conectando…" }, "#10B981", "#6EE7B7", dimScreen = true, pulse = true)
                         }
                         "done_speaking" -> {
                             isConnected = true
                             updateMiniPill()
-                            showBanner("J.A.R.V.I.S.", detail, "#22C55E", 6000L)
+                            showAmbientBar(detail, "#10B981", "#6EE7B7", dimScreen = false, pulse = false, autoHideMs = 4500L)
                         }
                         "tool" -> {
                             isConnected = true
                             updateMiniPill()
-                            showBanner(title.ifBlank { "⚡ Ejecutando…" }, detail, "#F59E0B", 0L)
+                            showAmbientBar(title.ifBlank { "Ejecutando…" }, "#059669", "#A7F3D0", dimScreen = true, pulse = true)
                         }
                         "speaking" -> {
                             isConnected = true
                             updateMiniPill()
-                            showBanner("J.A.R.V.I.S.", detail, "#22C55E", 0L)
+                            showAmbientBar(detail, "#10B981", "#6EE7B7", dimScreen = false, pulse = true)
                         }
                         "error" -> {
                             isConnected = false
                             updateMiniPill()
-                            showBanner(title.ifBlank { "Error J.A.R.V.I.S." }, detail, "#EF4444", 5000L)
+                            showAmbientBar(detail.ifBlank { title }, "#E11D48", "#FB7185", dimScreen = false, pulse = false, autoHideMs = 4200L)
                             if (!isMicMuted) {
                                 scheduleWakeRestart(1200L)
                             }
@@ -953,8 +1060,8 @@ class JarvisOverlay(
                         else -> {
                             isConnected = true
                             updateMiniPill()
-                            val hideAfter = if (detail == "Dime, señor…") 2500L else 0L
-                            showBanner(title.ifBlank { "🎙 Escuchando…" }, detail, "#38BDF8", hideAfter)
+                            val hideAfter = if (detail == "Dime, señor…") 2200L else 0L
+                            showAmbientBar(detail.ifBlank { "Escuchando…" }, "#10B981", "#6EE7B7", dimScreen = true, pulse = true, autoHideMs = hideAfter)
                         }
                     }
                 } catch (ex: Exception) {
