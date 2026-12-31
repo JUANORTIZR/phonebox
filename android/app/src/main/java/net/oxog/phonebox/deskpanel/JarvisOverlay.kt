@@ -321,7 +321,7 @@ class JarvisOverlay(
                 Gravity.TOP or Gravity.END
             ).apply {
                 topMargin = dp(10)
-                marginEnd = dp(14)
+                marginEnd = dp(48)
             }
         )
         miniPill = pill

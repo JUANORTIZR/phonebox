@@ -1,0 +1,68 @@
+/* J.A.R.V.I.S. Native Architectural Obsidian + Emerald Glass Theme for PhoneBox */
+
+:root,
+html[data-theme="liquid-glass"],
+body[data-theme="liquid-glass"] {
+  --accent: 16, 185, 129;
+  --accent-hex: #10b981;
+  --accent-bright: #34d399;
+}
+
+/* 1. True edge-to-edge full-bleed for Mi Hogar (zero box-inside-a-box margins or frames) */
+.page:has(.bare-html) {
+  padding: 0 !important;
+}
+.page:has(.bare-html) .grid {
+  gap: 0 !important;
+}
+.page:has(.bare-html) .w.bare-html,
+.page:has(.bare-html) .bare-html > iframe {
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* 2. Cohesive smoked obsidian + hairline glass across Inicio, Música & PC */
+html[data-theme="liquid-glass"] .w:not(.bare-html) {
+  background: rgba(12, 14, 18, 0.56) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-theme="liquid-glass"] .w-title {
+  color: rgba(255, 255, 255, 0.58) !important;
+  letter-spacing: 0.16em;
+  font-weight: 600;
+}
+
+/* Neutralize rainbow shortcut tiles into unified smoked glass */
+html[data-theme="liquid-glass"] .key,
+html[data-theme="liquid-glass"] .ha-tile {
+  background: rgba(255, 255, 255, 0.045) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+}
+
+/* Emerald accent strictly on active ON states */
+html[data-theme="liquid-glass"] .ha-tile.on,
+html[data-theme="liquid-glass"] .ha-tile[data-on="1"] {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0.05) 100%) !important;
+  border-color: rgba(52, 211, 153, 0.42) !important;
+}
+html[data-theme="liquid-glass"] .ha-tile.on .ha-s,
+html[data-theme="liquid-glass"] .ha-tile[data-on="1"] .ha-s {
+  color: #34d399 !important;
+}
+
+/* Discreet translucent bottom page dots */
+#dots {
+  opacity: 0.55;
+  transition: opacity 200ms ease;
+}
+#dots:hover,
+#dots:active {
+  opacity: 0.95;
+}
